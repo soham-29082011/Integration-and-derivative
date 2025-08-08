@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Interactive Calculus Visualizer — Functions, Derivative & Integral</title>
+  <style>
+    :root{
+      --bg: #0f1724;
+      --card: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      --accent: #7c3aed; /* purple */
+      --accent-2: #06b6d4; /* teal */
+      --glass: rgba(255,255,255,0.04);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:radial-gradient(1200px 600px at 10% 10%, rgba(12,18,30,0.6), transparent),
+      radial-gradient(900px 450px at 90% 90%, rgba(8,24,35,0.6), transparent), var(--bg); color:#dbeafe}
+
+    .wrap{max-width:1200px;margin:28px auto;padding:24px;display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start}
+
+    .card{background:var(--card);backdrop-filter: blur(6px);border-radius:14px;padding:18px;box-shadow: 0 8px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+
+    header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+    .logo{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 6px 24px rgba(124,58,237,0.18);font-weight:700; color:#fff; font-size:28px;}
+    h1{font-size:18px;margin:0}
+    p.lead{margin:0;color:rgba(220,235,255,0.7);font-size:13px}
+
+    /* Controls */
+    .controls{display:flex;flex-direction:column;gap:12px}
+    label{font-size:12px;color:#c7d2fe; user-select:none;}
+    select,input[type=range],button,textarea{width:100%;appearance:none;border-radius:8px;padding:8px 10px;border:0;background:rgba(255,255,255,0.03);color:inherit; font-family:inherit; font-size:14px;}
+    textarea { resize: vertical; min-height:80px; background:rgba(255,255,255,0.07); color:#eee; }
+    .row{display:flex;gap:10px}
+    .row .half{flex:1}
+
+    .canvas-area{height:620px;border-radius:12px;overflow:hidden;position:relative}
+    canvas{display:block;width:100%;height:100%;background:linear-gradient(180deg, rgba(9,10,19,0.35), rgba(9,10,19,0.25));}
+
+    .info{margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .chip{background:var(--glass);padding:8px 10px;border-radius:999px;font-size:13px;color:#e6eef8}
+
+    footer{font-size:12px;color:#9fb0d6;margin-top:12px}
+
+    .legend{display:flex;gap:8px;align-items:center}
+    .swatch{width:12px;height:12px;border-radius:3px}
+
+    /* Fancy toggles */
+    .toggle{display:inline-flex;align-items:center;gap:8px}
+    .btn{cursor:pointer;border-radius:10px;padding:8px 10px;background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04); transition: all 0.18s ease;}
+    .btn:hover{transform: translateY(-3px);}
+    .btn:active{transform: translateY(-1px);}
+
+    .credits{font-size:12px;color:#97a6c8}
+
+    /* Responsive */
+    @media (max-width:980px){.wrap{grid-template-columns:1fr;gap:12px}.canvas-area{height:520px}}
+
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <main class="card">
+      <header>
+        <div class="logo">∫' </div>
+        <div>
+          <h1>Interactive Calculus Visualizer</h1>
+          <p class="lead">Explore <strong>functions</strong>, their <strong>derivatives</strong> (tangents) and <strong>integrals</strong> (areas) — live and animated.</p>
+        </div>
+      </header>
+
+      <div class="canvas-area card" style="padding:0">
+        <canvas id="plot" width="900" height="620"></canvas>
+      </div>
+
+      <div class="info">
+        <div class="chip">x: <span id="xVal">0.00</span></div>
+        <div class="chip">f(x): <span id="fVal">0.00</span></div>
+        <div class="chip">f'(x): <span id="dVal">0.00</span></div>
+        <div class="chip">∫[a→b]: <span id="intVal">0.00</span></div>
+      </div>
+
+      <footer>
+        <div class="credits">Tip: drag the green point on the curve to see the tangent and derivative. Drag the purple handles to change integral bounds. Use the controls on the right to change the function type and parameters.</div>
+      </footer>
+    </main>
+
+    <aside class="card">
+      <div class="controls">
+        <div>
+          <label>Function</label>
+          <select id="funcType">
+            <option value="sin">sin(kx)</option>
+            <option value="poly">Polynomial: ax^3+bx^2+cx+d</option>
+            <option value="exp">a·e^{kx}</option>
+            <option value="gauss">Gaussian: a·e^{-k(x-m)^2}</option>
+            <option value="custom">Custom (JS function of x)</option>
+          </select>
+        </div>
+
+        <div id="params">
+          <!-- dynamic params inserted here -->
+        </div>
+
+        <div id="customFuncDiv" style="display:none; margin-top:8px;">
+          <label>Enter custom function f(x):</label>
+          <textarea id="customFunc" placeholder="Example: Math.sin(x) + 0.5*x"></textarea>
+          <small style="color:#888;">Use JavaScript math syntax. Variable is <code>x</code>.</small>
+          <div id="customError" style="color:#f87171; font-size:12px; margin-top:4px;"></div>
+        </div>
+
+        <div class="row">
+          <div class="half">
+            <label>Animate</label>
+            <button id="playBtn" class="btn">Play</button>
+          </div>
+          <div class="half">
+            <label>Speed</label>
+            <input id="speed" type="range" min="0" max="3" step="0.01" value="1">
+          </div>
+        </div>
+
+        <div>
+          <label>Show</label>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button id="showFn" class="btn">Function</button>
+            <button id="showDer" class="btn">Derivative</button>
+            <button id="showInt" class="btn">Integral</button>
+          </div>
+        </div>
+
+        <div>
+          <label>Smoothness (samples)</label>
+          <input id="samples" type="range" min="50" max="2000" step="10" value="500">
+        </div>
+
+        <div>
+          <label>Integral bounds (a → b)</label>
+          <div class="row">
+            <input id="boundA" type="range" min="-10" max="10" step="0.01" value="-2">
+            <input id="boundB" type="range" min="-10" max="10" step="0.01" value="2">
+          </div>
+        </div>
+
+        <div>
+          <label>Quick presets</label>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button class="btn" data-preset="sin">Sine Wave</button>
+            <button class="btn" data-preset="poly">Cubic</button>
+            <button class="btn" data-preset="exp">Exponential</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <div style="font-size:12px;color:#9fb0d6">Made by Soham</div>
+        <div style="text-align:right">
+          <div style="font-size:11px;color:#97a6c8">Copyright © 2025 reserved by Soham</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  let W = canvas.width;
+  let H = canvas.height;
+
+  // world coords
+  let xMin = -6, xMax = 6, yMin = -4, yMax = 4;
+  function toScreenX(x){ return (x - xMin)/(xMax - xMin) * W; }
+  function toScreenY(y){ return H - (y - yMin)/(yMax - yMin) * H; }
+  function fromScreenX(sx){ return xMin + sx/W*(xMax-xMin); }
+
+  // UI elements
+  const xValEl = document.getElementById('xVal');
+  const fValEl = document.getElementById('fVal');
+  const dValEl = document.getElementById('dVal');
+  const intValEl = document.getElementById('intVal');
+
+  const funcTypeEl = document.getElementById('funcType');
+  const paramsEl = document.getElementById('params');
+  const playBtn = document.getElementById('playBtn');
+  const speedEl = document.getElementById('speed');
+  const samplesEl = document.getElementById('samples');
+  const boundAEl = document.getElementById('boundA');
+  const boundBEl = document.getElementById('boundB');
+  const showFnBtn = document.getElementById('showFn');
+  const showDerBtn = document.getElementById('showDer');
+  const showIntBtn = document.getElementById('showInt');
+
+  const customFuncDiv = document.getElementById('customFuncDiv');
+  const customFuncTextarea = document.getElementById('customFunc');
+  const customErrorDiv = document.getElementById('customError');
+
+  const presetBtns = document.querySelectorAll('[data-preset]');
+
+  // State
+  let state = {
+    t:0, playing:false, speed:1, samples:500,
+    showFn:true, showDer:true, showInt:true,
+  }
+
+  // integral bounds handles
+  let handleA = parseFloat(boundAEl.value);
+  let handleB = parseFloat(boundBEl.value);
+
+  // interactive drag point on function
+  let dragPoint = { x: 0 };
+  let draggingPoint = false;
+  let draggingHandle = null;
+
+  // function parameters for presets
+  let params = { k:1, a:1, b:0, c:0, d:0, m:0 };
+
+  // custom function cache & error state
+  let customFunc = null;
+  let customFuncError = null;
+
+  // --- UI Helpers ---
+  function makeParamsUI(type){
+    paramsEl.innerHTML = '';
+    customFuncDiv.style.display = 'none';
+    customErrorDiv.textContent = '';
+    customFuncError = null;
+    customFunc = null;
+
+    if(type==='sin'){
+      params.k = params.k||1; params.a = params.a||1; params.b = params.b||0;
+      paramsEl.innerHTML = `
+        <label>Amplitude (a)</label><input id="p_a" type="range" min="-4" max="4" step="0.01" value="${params.a}">
+        <label>Frequency (k)</label><input id="p_k" type="range" min="0" max="4" step="0.01" value="${params.k}">
+        <label>Phase (b)</label><input id="p_b" type="range" min="-6.28" max="6.28" step="0.01" value="${params.b}">
+      `;
+    } else if(type==='poly'){
+      params.a = params.a||0.5; params.b = params.b||0; params.c = params.c||0; params.d = params.d||0;
+      paramsEl.innerHTML = `
+        <label>a (x^3)</label><input id="p_a" type="range" min="-2" max="2" step="0.01" value="${params.a}">
+        <label>b (x^2)</label><input id="p_b" type="range" min="-3" max="3" step="0.01" value="${params.b}">
+        <label>c (x)</label><input id="p_c" type="range" min="-3" max="3" step="0.01" value="${params.c}">
+        <label>d (const)</label><input id="p_d" type="range" min="-3" max="3" step="0.01" value="${params.d}">
+      `;
+    } else if(type==='exp'){
+      params.a = params.a||1; params.k = params.k||0.5;
+      paramsEl.innerHTML = `
+        <label>Multiplier (a)</label><input id="p_a" type="range" min="-3" max="3" step="0.01" value="${params.a}">
+        <label>Rate (k)</label><input id="p_k" type="range" min="-2" max="2" step="0.01" value="${params.k}">
+      `;
+    } else if(type==='gauss'){
+      params.a = params.a||1; params.k = params.k||0.5; params.m = params.m||0;
+      paramsEl.innerHTML = `
+        <label>Height (a)</label><input id="p_a" type="range" min="-3" max="3" step="0.01" value="${params.a}">
+        <label>Spread (k)</label><input id="p_k" type="range" min="0.05" max="2" step="0.01" value="${params.k}">
+        <label>Mean (m)</label><input id="p_m" type="range" min="-4" max="4" step="0.01" value="${params.m}">
+      `;
+    } else if(type==='custom'){
+      customFuncDiv.style.display = 'block';
+      // Keep existing textarea content or set default placeholder example
+      if(customFuncTextarea.value.trim()===''){
+        customFuncTextarea.value = 'Math.sin(x) + 0.5 * x';
+      }
+      tryParseCustomFunc();
+    }
+
+    // Add listeners for sliders
+    ['p_a','p_b','p_c','p_d','p_k','p_m'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(el) el.addEventListener('input',()=>{
+        params[id.replace('p_','')] = parseFloat(el.value);
+        draw();
+      });
+    });
+  }
+
+  // Try to compile and store custom function
+  function tryParseCustomFunc(){
+    const code = customFuncTextarea.value.trim();
+    if(!code){
+      customErrorDiv.textContent = 'Please enter a function.';
+      customFunc = null;
+      customFuncError = true;
+      return;
+    }
+    try {
+      // create new function with arg x
+      customFunc = new Function('x', 'return ' + code + ';');
+      // test call
+      let test = customFunc(1);
+      if(typeof test !== 'number' || isNaN(test) || !isFinite(test)) throw new Error('Function must return a finite number');
+      customErrorDiv.textContent = '';
+      customFuncError = false;
+    } catch(e){
+      customFunc = null;
+      customFuncError = true;
+      customErrorDiv.textContent = 'Error: '+e.message;
+    }
+    draw();
+  }
+
+  customFuncTextarea.addEventListener('input', ()=>{
+    tryParseCustomFunc();
+  });
+
+  // Function evaluator
+  function f(x){
+    const type = funcTypeEl.value;
+    if(type==='sin') return params.a * Math.sin(params.k * x + (params.b||0));
+    if(type==='poly') return (params.a||0)*x*x*x + (params.b||0)*x*x + (params.c||0)*x + (params.d||0);
+    if(type==='exp') return (params.a||1) * Math.exp((params.k||0.5)*x);
+    if(type==='gauss') return (params.a||1) * Math.exp(- (params.k||0.5) * Math.pow(x - (params.m||0),2) );
+    if(type==='custom'){
+      if(customFuncError || !customFunc) return 0;
+      try {
+        const val = customFunc(x);
+        if(typeof val !== 'number' || isNaN(val) || !isFinite(val)) return 0;
+        return val;
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  }
+
+  // numerical derivative (central diff)
+  function derivativeAt(x, h=1e-5){
+    return (f(x+h) - f(x - h)) / (2*h);
+  }
+
+  // numerical integral (trapezoidal)
+  function integralBetween(a,b,n=200){
+    if(a===b) return 0;
+    let sum = 0;
+    const step = (b - a) / n;
+    for(let i=0; i<n; i++){
+      const x1 = a + i*step;
+      const x2 = a + (i+1)*step;
+      const y1 = f(x1);
+      const y2 = f(x2);
+      sum += (y1 + y2)/2 * step;
+    }
+    return sum;
+  }
+
+  // Draw axes
+  function drawAxes(){
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+
+    // vertical axis x=0
+    const sx0 = toScreenX(0);
+    ctx.beginPath();
+    ctx.moveTo(sx0,0);
+    ctx.lineTo(sx0,H);
+    ctx.stroke();
+
+    // horizontal axis y=0
+    const sy0 = toScreenY(0);
+    ctx.beginPath();
+    ctx.moveTo(0,sy0);
+    ctx.lineTo(W,sy0);
+    ctx.stroke();
+
+    // grid lines (every 1 unit)
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    for(let xg=Math.ceil(xMin); xg<=xMax; xg++){
+      const sx = toScreenX(xg);
+      ctx.beginPath();
+      ctx.moveTo(sx,0);
+      ctx.lineTo(sx,H);
+      ctx.stroke();
+    }
+    for(let yg=Math.ceil(yMin); yg<=yMax; yg++){
+      const sy = toScreenY(yg);
+      ctx.beginPath();
+      ctx.moveTo(0,sy);
+      ctx.lineTo(W,sy);
+      ctx.stroke();
+    }
+  }
+
+  // Draw function curve
+  function drawFunction(color='#7c3aed', width=2){
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+
+    const n = state.samples;
+    for(let i=0; i<=n; i++){
+      const x = xMin + (xMax - xMin)*i/n;
+      const y = f(x);
+      const sx = toScreenX(x);
+      const sy = toScreenY(y);
+      if(i===0) ctx.moveTo(sx,sy);
+      else ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+  }
+
+  // Draw derivative tangent line at dragPoint.x
+  function drawTangent(){
+    const x0 = dragPoint.x;
+    const y0 = f(x0);
+    const m = derivativeAt(x0);
+    const len = (xMax - xMin) / 4;
+    const x1 = x0 - len;
+    const x2 = x0 + len;
+    const y1 = y0 + m*(x1 - x0);
+    const y2 = y0 + m*(x2 - x0);
+
+    ctx.strokeStyle = '#06b6d4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(toScreenX(x1), toScreenY(y1));
+    ctx.lineTo(toScreenX(x2), toScreenY(y2));
+    ctx.stroke();
+
+    // Draw draggable point on curve
+    const sx = toScreenX(x0);
+    const sy = toScreenY(y0);
+    ctx.fillStyle = '#22d3ee';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 10, 0, 2*Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Draw integral area between handleA and handleB
+  function drawIntegral(){
+    let a = handleA;
+    let b = handleB;
+    if(b < a){ [a,b] = [b,a]; } // swap if out of order
+
+    // fill area under curve between a and b
+    const n = state.samples;
+    ctx.fillStyle = 'rgba(124, 58, 237, 0.15)';
+    ctx.beginPath();
+    ctx.moveTo(toScreenX(a), toScreenY(0));
+    for(let i=0; i<=n; i++){
+      let x = a + (b - a)*i/n;
+      let y = f(x);
+      ctx.lineTo(toScreenX(x), toScreenY(y));
+    }
+    ctx.lineTo(toScreenX(b), toScreenY(0));
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw draggable handles
+    [a,b].forEach((hx, i)=>{
+      const sx = toScreenX(hx);
+      const sy = toScreenY(0);
+      ctx.fillStyle = '#a78bfa';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 10, 0, 2*Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  // Draw all
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    drawAxes();
+    if(state.showInt) drawIntegral();
+    if(state.showFn) drawFunction('#7c3aed', 3);
+    if(state.showDer) drawTangent();
+
+    // update values in UI
+    xValEl.textContent = dragPoint.x.toFixed(3);
+    fValEl.textContent = f(dragPoint.x).toFixed(3);
+    dValEl.textContent = derivativeAt(dragPoint.x).toFixed(3);
+    intValEl.textContent = integralBetween(handleA, handleB, 300).toFixed(3);
+  }
+
+  // Animation loop
+  function animate(t){
+    if(state.playing){
+      state.t += 0.016 * state.speed;
+      // move drag point x in range [xMin,xMax] looped
+      dragPoint.x = xMin + ((state.t)% (xMax - xMin));
+      draw();
+      requestAnimationFrame(animate);
+    }
+  }
+
+  // UI events
+  funcTypeEl.addEventListener('change', ()=>{
+    makeParamsUI(funcTypeEl.value);
+    draw();
+  });
+
+  playBtn.addEventListener('click', ()=>{
+    state.playing = !state.playing;
+    if(state.playing){
+      playBtn.textContent = 'Pause';
+      requestAnimationFrame(animate);
+    } else {
+      playBtn.textContent = 'Play';
+    }
+  });
+
+  speedEl.addEventListener('input', ()=>{
+    state.speed = parseFloat(speedEl.value);
+  });
+
+  samplesEl.addEventListener('input', ()=>{
+    state.samples = parseInt(samplesEl.value);
+    draw();
+  });
+
+  boundAEl.addEventListener('input', ()=>{
+    handleA = parseFloat(boundAEl.value);
+    draw();
+  });
+  boundBEl.addEventListener('input', ()=>{
+    handleB = parseFloat(boundBEl.value);
+    draw();
+  });
+
+  showFnBtn.addEventListener('click', ()=>{
+    state.showFn = !state.showFn;
+    showFnBtn.style.backgroundColor = state.showFn ? 'var(--accent)' : '';
+    draw();
+  });
+  showDerBtn.addEventListener('click', ()=>{
+    state.showDer = !state.showDer;
+    showDerBtn.style.backgroundColor = state.showDer ? 'var(--accent)' : '';
+    draw();
+  });
+  showIntBtn.addEventListener('click', ()=>{
+    state.showInt = !state.showInt;
+    showIntBtn.style.backgroundColor = state.showInt ? 'var(--accent)' : '';
+    draw();
+  });
+
+  presetBtns.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const preset = btn.getAttribute('data-preset');
+      funcTypeEl.value = preset;
+      makeParamsUI(preset);
+      draw();
+    });
+  });
+
+  // Drag interaction for function point and integral bounds
+  let dragTarget = null;
+
+  canvas.addEventListener('mousedown', e=>{
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const xWorld = fromScreenX(mx);
+
+    // Check draggable function point (within 15 px)
+    const fx = toScreenX(dragPoint.x);
+    const fy = toScreenY(f(dragPoint.x));
+    const distFuncPoint = Math.hypot(mx - fx, my - fy);
+
+    // Check handles a & b positions
+    const ha = toScreenX(handleA);
+    const hb = toScreenX(handleB);
+    const hy = toScreenY(0);
+    const distA = Math.hypot(mx - ha, my - hy);
+    const distB = Math.hypot(mx - hb, my - hy);
+
+    if(distFuncPoint < 15){
+      dragTarget = 'funcPoint';
+    } else if(distA < 15){
+      dragTarget = 'handleA';
+    } else if(distB < 15){
+      dragTarget = 'handleB';
+    } else {
+      dragTarget = null;
+    }
+  });
+
+  window.addEventListener('mouseup', e=>{
+    dragTarget = null;
+  });
+
+  window.addEventListener('mousemove', e=>{
+    if(!dragTarget) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    if(dragTarget==='funcPoint'){
+      let xw = fromScreenX(mx);
+      if(xw < xMin) xw = xMin;
+      if(xw > xMax) xw = xMax;
+      dragPoint.x = xw;
+      draw();
+    } else if(dragTarget==='handleA'){
+      let xw = fromScreenX(mx);
+      if(xw < xMin) xw = xMin;
+      if(xw > xMax) xw = xMax;
+      handleA = xw;
+      boundAEl.value = xw.toFixed(2);
+      draw();
+    } else if(dragTarget==='handleB'){
+      let xw = fromScreenX(mx);
+      if(xw < xMin) xw = xMin;
+      if(xw > xMax) xw = xMax;
+      handleB = xw;
+      boundBEl.value = xw.toFixed(2);
+      draw();
+    }
+  });
+
+  // Init
+  makeParamsUI(funcTypeEl.value);
+  dragPoint.x = 0;
+  showFnBtn.style.backgroundColor = state.showFn ? 'var(--accent)' : '';
+  showDerBtn.style.backgroundColor = state.showDer ? 'var(--accent)' : '';
+  showIntBtn.style.backgroundColor = state.showInt ? 'var(--accent)' : '';
+
+  draw();
+})();
+</script>
+
+</body>
+</html>
